@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- GA-START: Google Analytics (removed from Play AAB and children's Android apps) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-LVJJ4GY9FC"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  window['ga-disable-' + (location.hostname.endsWith('mrwengkb.com') ? 'G-LVJJ4GY9FC' : 'G-LTPG53P95H')] = true;
+  gtag('config', 'G-LVJJ4GY9FC');
+</script>
+<!-- GA-END -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="IroRinku (色リンク) — A minimalist, tactile color-matching domino puzzle sandbox.">
+  <meta name="theme-color" content="#EFECE6">
+  <title>IroRinku — 色リンク</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="light">
+  <div id="app">
+    <canvas id="game-canvas" aria-label="IroRinku puzzle canvas"></canvas>
+
+    <!-- Top Minimalist HUD -->
+    <header class="hud-top" aria-label="Game status">
+      <div class="hud-group hud-brand-level">
+        <div class="brand-badge" title="IroRinku (Color Link)">
+          <span class="brand-dot brand-dot-a"></span>
+          <span class="brand-dot brand-dot-b"></span>
+          <span class="brand-name">IroRinku</span>
+        </div>
+        <div class="level-control">
+          <button id="btn-prev-level" class="icon-btn-sm" title="Previous Level" aria-label="Previous Level">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span id="level-label" class="level-label">Level 1</span>
+          <button id="btn-next-level" class="icon-btn-sm" title="Next Level" aria-label="Next Level">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-group hud-status">
+        <span id="remaining-pill" class="status-pill" aria-live="polite">4 tiles · 3 links left</span>
+      </div>
+
+      <div class="hud-group hud-actions-top">
+        <button id="btn-sound" class="pill-icon-btn" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button id="btn-theme" class="pill-icon-btn" title="Toggle Light/Dark Theme" aria-label="Toggle Theme">
+          <svg id="icon-theme-dark" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="icon-theme-light" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="btn-help" class="pill-icon-btn" title="How to Play" aria-label="How to Play">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+        <button id="btn-give-up" class="btn-give-up" title="Give Up or Reveal Solution">Give Up</button>
+      </div>
+    </header>
+
+    <!-- De-link Mode Indicator -->
+    <div id="delink-banner" class="mode-banner hidden" role="status">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.84 12.25l1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="2" y1="8" x2="5" y2="8"/><line x1="16" y1="19" x2="16" y2="22"/><line x1="19" y1="16" x2="22" y2="16"/></svg>
+      <span>De-link active — tap a linked tile to disconnect it</span>
+    </div>
+
+    <!-- Solution Revealed Banner -->
+    <div id="solution-banner" class="solution-banner hidden" role="status">
+      <span>Solution revealed</span>
+      <div class="solution-banner-actions">
+        <button id="btn-solution-retry" class="btn-sm-secondary">Retry Level</button>
+        <button id="btn-solution-next" class="btn-sm-primary">Next Level</button>
+      </div>
+    </div>
+
+    <!-- Bottom Floating Pill Bar -->
+    <nav class="hud-bottom" aria-label="Puzzle tools">
+      <div class="pill-bar">
+        <button id="btn-delink" class="tool-btn" aria-pressed="false" title="De-link Mode (X)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.84 12.25l1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="2" y1="8" x2="5" y2="8"/><line x1="16" y1="19" x2="16" y2="22"/><line x1="19" y1="16" x2="22" y2="16"/></svg>
+          <span>De-link</span>
+        </button>
+
+        <button id="btn-rotate" class="tool-btn" title="Rotate Selected 90° (R)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Rotate 90°</span>
+        </button>
+
+        <div class="pill-divider" aria-hidden="true"></div>
+
+        <button id="btn-undo" class="tool-btn" title="Undo (Ctrl/Cmd+Z)" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          <span>Undo</span>
+        </button>
+
+        <button id="btn-reset" class="tool-btn" title="Reset Level">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Reset</span>
+        </button>
+
+        <button id="btn-center" class="tool-btn" title="Center Camera (C)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>
+          <span>Center</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Level Complete Modal -->
+    <div id="modal-win" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+      <div class="modal-card">
+        <div class="modal-badge modal-badge-win">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <h2 id="win-title">Level 1 Complete!</h2>
+        <p id="win-subtitle" class="modal-desc">All 4 tiles linked into one continuous chain.</p>
+        <div class="modal-actions">
+          <button id="btn-win-admire" class="btn-secondary">Admire Chain</button>
+          <button id="btn-win-next" class="btn-primary">Next Level</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Give Up Confirmation Modal -->
+    <div id="modal-giveup" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="giveup-title">
+      <div class="modal-card">
+        <h2 id="giveup-title">Give up on Level 1?</h2>
+        <p class="modal-desc">Reveal a valid chain order on the canvas, or re-deal the heap to try fresh.</p>
+        <div class="modal-actions modal-actions-stack">
+          <button id="btn-reveal-solution" class="btn-primary">Show Solution</button>
+          <button id="btn-giveup-reset" class="btn-secondary">Re-deal Heap</button>
+          <button id="btn-giveup-cancel" class="btn-ghost">Keep Playing</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- How to Play Modal -->
+    <div id="modal-help" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-card modal-card-wide">
+        <h2 id="help-title">How to Play IroRinku</h2>
+        <ul class="help-list">
+          <li><strong>Pull from the heap:</strong> Drag topmost tiles upward out of the bottom pile to uncover tiles underneath.</li>
+          <li><strong>Rotate 90°:</strong> Click/tap a tile (without dragging), right-click, press <kbd>R</kbd>, or use the <strong>Rotate 90°</strong> button.</li>
+          <li><strong>Snap &amp; Link:</strong> Bring matching color ends close together (straight or 90° corner) and release to magnetically snap them into a rigid string.</li>
+          <li><strong>No branching:</strong> Each tile end connects to at most one neighbor. Connect all tiles into a single continuous chain to clear the level.</li>
+          <li><strong>De-link:</strong> Toggle <strong>De-link</strong> (or hold <kbd>X</kbd>) and tap a linked tile to disconnect it and rethink your path.</li>
+          <li><strong>Pan &amp; Zoom:</strong> Drag empty canvas (or middle-drag / <kbd>Space</kbd>+drag) to pan; scroll or pinch to zoom.</li>
+        </ul>
+        <div class="modal-actions">
+          <button id="btn-help-close" class="btn-primary">Got it</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
