@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <clipPath id="tile-clip">
+      <rect x="-25" y="-10" width="50" height="20" rx="4.5" ry="4.5"/>
+    </clipPath>
+    <filter id="tile-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#003B4A" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <!-- Teal rounded background -->
+  <rect x="0" y="0" width="64" height="64" rx="14" ry="14" fill="#00B4D8"/>
+
+  <!-- 45° elongated Violet + Pink domino tile -->
+  <g transform="translate(32 32) rotate(-45)" filter="url(#tile-shadow)">
+    <g clip-path="url(#tile-clip)">
+      <!-- Violet half -->
+      <rect x="-25" y="-10" width="25" height="20" fill="#8338EC"/>
+      <!-- Pink half -->
+      <rect x="0" y="-10" width="25" height="20" fill="#FF5D8F"/>
+      <!-- Center divider seam -->
+      <line x1="0" y1="-8" x2="0" y2="8" stroke="rgba(0,0,0,0.22)" stroke-width="1.2"/>
+    </g>
+    <!-- Crisp outer highlight border -->
+    <rect x="-24.4" y="-9.4" width="48.8" height="18.8" rx="4" ry="4" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+  </g>
+</svg>
