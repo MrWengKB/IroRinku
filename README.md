@@ -17,27 +17,29 @@ Pull elongated dual-color tiles dealt one by one from the bottom tray, rotate th
 - **Magnetic Non-Branching Snapping:** Matching free ends snap magnetically (straight or 90° flush L-corners) with a pulsing preview halo. Each tile end holds at most one connection.
 - **Rigid String Movement:** Dragging any tile in a linked chain moves the entire string together; bringing matching open ends of two strings together merges them.
 - **De-link Tool:** Toggle **De-link** (or hold `X`) and click/tap any linked tile to disconnect it and split the chain so you can reroute around dead ends.
-- **Give Up & Solution Reveal:** Reveal a valid serpentine solution order on the canvas at any time, or re-deal the heap to try again.
+- **Give Up & Solution Reveal:** Reveal a valid serpentine solution order on the canvas at any time, or re-deal the deck to try again.
 
 ## Controls
 
 | Action | Touch (Mobile) | Mouse / Keyboard (Desktop) |
 | :--- | :--- | :--- |
+| **Deal Next Tile** | Drag current tile off tray or tap **Next** | Drag current tile off tray, click **Next**, or press `D` |
 | **Move Tile / String** | Tap & drag | Click & drag |
 | **Rotate 90°** | Single tap or **Rotate 90°** button | Click, Right-click, `R`, or **Rotate 90°** button |
 | **Snap / Link** | Drag matching open ends close & release | Drag matching open ends close & release |
 | **De-link** | Toggle **De-link** → tap linked tile | Toggle **De-link** (or hold `X`) → click linked tile |
 | **Pan Canvas** | Drag empty space / two-finger drag | Drag empty space / middle-drag / `Space` + drag |
 | **Zoom Canvas** | Pinch | Mouse wheel |
-| **Undo / Center** | Bottom pill bar buttons | `Ctrl/Cmd + Z` / `C` |
+| **Undo / Shuffle / Center** | Bottom pill bar buttons | `Ctrl/Cmd + Z` / **Shuffle** / `C` |
 
 ## Architecture
 
 Zero-dependency static web app:
 
-- `index.html` — Layout, minimalist HUD, and modals
+- `index.html` — Layout, minimalist HUD, modals, and favicon links
 - `style.css` — Light (`#EFECE6`) and Dark (`#1E1F24`) themes, responsive glassmorphic controls
-- `script.js` — HTML5 Canvas renderer, level generator, heap physics, magnetic snap solver, BFS de-link graph splitter, and Web Audio API sound effects
+- `script.js` — On-demand HTML5 Canvas renderer with cached shadow sprites, level generator, one-by-one deck dealing, magnetic snap solver, BFS de-link graph splitter, and Web Audio API sound effects
+- `favicon.svg` / `favicon.png` / `favicon.ico` — 45° Violet & Pink tile icon on a Teal background
 
 ## Running Locally
 
