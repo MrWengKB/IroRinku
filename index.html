@@ -83,6 +83,13 @@
     <!-- Bottom Floating Pill Bar -->
     <nav class="hud-bottom" aria-label="Puzzle tools">
       <div class="pill-bar">
+        <button id="btn-deal" class="tool-btn tool-btn-deal" title="Deal Next Tile (D)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          <span id="deal-label">Next</span>
+        </button>
+
+        <div class="pill-divider" aria-hidden="true"></div>
+
         <button id="btn-delink" class="tool-btn" aria-pressed="false" title="De-link Mode (X)">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.84 12.25l1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="2" y1="8" x2="5" y2="8"/><line x1="16" y1="19" x2="16" y2="22"/><line x1="19" y1="16" x2="22" y2="16"/></svg>
           <span>De-link</span>
@@ -145,7 +152,7 @@
       <div class="modal-card modal-card-wide">
         <h2 id="help-title">How to Play IroRinku</h2>
         <ul class="help-list">
-          <li><strong>Pull from the heap:</strong> Drag topmost tiles upward out of the bottom pile to uncover tiles underneath.</li>
+          <li><strong>One tile at a time:</strong> Tiles are dealt one by one into the staging tray at the bottom. Drag a tile onto the canvas (to link it or park it for later) and the next tile appears automatically—or tap <strong>Next</strong> (<kbd>D</kbd>).</li>
           <li><strong>Rotate 90°:</strong> Click/tap a tile (without dragging), right-click, press <kbd>R</kbd>, or use the <strong>Rotate 90°</strong> button.</li>
           <li><strong>Snap &amp; Link:</strong> Bring matching color ends close together (straight or 90° corner) and release to magnetically snap them into a rigid string.</li>
           <li><strong>No branching:</strong> Each tile end connects to at most one neighbor. Connect all tiles into a single continuous chain to clear the level.</li>

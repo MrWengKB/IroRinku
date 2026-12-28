@@ -6,12 +6,12 @@ A minimalist, tactile color-matching domino puzzle sandbox for desktop and mobil
 
 ## Overview
 
-Pull elongated dual-color tiles out of an overlapping heap at the bottom of the screen, rotate them in strict 90° increments, and snap matching colors together into a single, non-branching chain. Shape your linked string freely across an open canvas—lines, C-shapes, zigzags, spirals, or frames—until every tile is connected.
+Pull elongated dual-color tiles dealt one by one from the bottom tray, rotate them in strict 90° increments, and snap matching colors together into a single, non-branching chain—or park unlinked tiles anywhere on the canvas for later. Shape your linked string freely across an open canvas—lines, C-shapes, zigzags, spirals, or frames—until every tile is connected.
 
 ## Gameplay & Mechanics
 
 - **Progressive Levels (`N + 3` tiles):** Level 1 starts with 4 tiles, Level 2 with 5, scaling upward with no hard cap.
-- **Overlapping Tile Heap:** Tiles are dealt into a realistic layered pile along the bottom of the canvas. Drag topmost tiles out onto the workspace to uncover tiles underneath; buried tiles cannot snap until uncovered.
+- **One-by-One Tile Dealing:** Tiles are dealt one at a time into the bottom staging tray. Link the tile to an open end or drag it onto the canvas to park it for later—the next tile appears automatically, or tap **Next** (`D`) at any time.
 - **10-Color Palette:** Red, Orange, Yellow, Green, Blue, Violet, Black, White, Pink, and Teal.
 - **2.5:1 Tile Geometry:** Elongated `125 × 50` dual-color dominoes leave clean breathing room between parallel rows on turns and zigzags.
 - **Magnetic Non-Branching Snapping:** Matching free ends snap magnetically (straight or 90° flush L-corners) with a pulsing preview halo. Each tile end holds at most one connection.

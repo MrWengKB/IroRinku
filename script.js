@@ -24,8 +24,9 @@
   const HALF_W = TILE_WIDTH / 2;
   const HALF_L = TILE_LENGTH / 2;
   const CORNER_RADIUS = 10;
-  const SNAP_RADIUS = 26; // Magnetic snap proximity threshold
-  const DRAG_THRESHOLD = 6; // Pixels before pointerdown becomes a drag
+  const SNAP_RADIUS = 26;
+  const DRAG_THRESHOLD = 6;
+  const TRAY_BOTTOM_OFFSET = 132; // Screen px above bottom edge for the deal tray
 
   const STORAGE_KEYS = {
     level: 'irorinku_level',
@@ -53,6 +54,22 @@
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
+    }
+
+    playDeal() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 0.055);
+      gain.gain.setValueAtTime(0.065, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.075);
     }
 
     playPickup() {
@@ -92,7 +109,6 @@
       if (!ctx) return;
       const now = ctx.currentTime;
 
-      // Soft ceramic clack
       const clack = ctx.createOscillator();
       const clackGain = ctx.createGain();
       clack.type = 'triangle';
@@ -104,7 +120,6 @@
       clack.start(now);
       clack.stop(now + 0.055);
 
-      // Ascending muted chime based on chain length
       const pentatonic = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00];
       const noteFreq = pentatonic[Math.min(Math.max(0, chainSize - 2), pentatonic.length - 1)];
       const chime = ctx.createOscillator();
@@ -199,7 +214,6 @@
     return Math.abs(wx - tile.x) <= hx && Math.abs(wy - tile.y) <= hy;
   }
 
-  // Returns anchor info for 'head' or 'tail' of a tile
   function getEndAnchor(tile, end) {
     const d = dirVector(tile.rotation);
     const sign = end === 'tail' ? 1 : -1;
@@ -218,18 +232,63 @@
     };
   }
 
-  function gaussianRandom() {
-    let u = 0, v = 0;
-    while (u === 0) u = Math.random();
-    while (v === 0) v = Math.random();
-    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  // =========================================================================
+  // 4. Cached Rendering Sprites (Zero Per-Frame shadowBlur!)
+  // =========================================================================
+  function drawRoundedHalf(c, x, y, w, h, radii) {
+    const [tl, tr, br, bl] = radii;
+    c.beginPath();
+    c.moveTo(x + tl, y);
+    c.lineTo(x + w - tr, y);
+    if (tr) c.quadraticCurveTo(x + w, y, x + w, y + tr);
+    c.lineTo(x + w, y + h - br);
+    if (br) c.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+    c.lineTo(x + bl, y + h);
+    if (bl) c.quadraticCurveTo(x, y + h, x, y + h - bl);
+    c.lineTo(x, y + tl);
+    if (tl) c.quadraticCurveTo(x, y, x + tl, y);
+    c.closePath();
   }
 
+  function createShadowSprite(blur, offsetY, color) {
+    const pad = Math.ceil(blur * 2 + Math.abs(offsetY) + 6);
+    const scale = 2;
+    const w = TILE_LENGTH + pad * 2;
+    const h = TILE_WIDTH + pad * 2;
+    const off = document.createElement('canvas');
+    off.width = w * scale;
+    off.height = h * scale;
+    const octx = off.getContext('2d');
+    octx.scale(scale, scale);
+    octx.translate(w / 2, h / 2);
+    octx.shadowColor = color;
+    octx.shadowBlur = blur;
+    octx.shadowOffsetX = 0;
+    octx.shadowOffsetY = offsetY;
+    octx.fillStyle = color;
+    drawRoundedHalf(octx, -HALF_L, -HALF_W, TILE_LENGTH, TILE_WIDTH, [CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS]);
+    octx.fill();
+    return { canvas: off, w, h };
+  }
+
+  const shadowSprites = {
+    lightRest: createShadowSprite(8, 3, 'rgba(20, 24, 34, 0.20)'),
+    lightLift: createShadowSprite(20, 10, 'rgba(20, 24, 34, 0.28)'),
+    darkRest:  createShadowSprite(9, 4, 'rgba(0, 0, 0, 0.45)'),
+    darkLift:  createShadowSprite(22, 11, 'rgba(0, 0, 0, 0.58)')
+  };
+
   // =========================================================================
-  // 4. Game State & DOM References
+  // 5. Game State & DOM References
   // =========================================================================
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
+
+  // Cached matte highlight gradient (reused for every tile)
+  const tileHighlightGrad = ctx.createLinearGradient(0, -HALF_W, 0, HALF_W);
+  tileHighlightGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+  tileHighlightGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.0)');
+  tileHighlightGrad.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
 
   const els = {
     levelLabel: document.getElementById('level-label'),
@@ -248,6 +307,8 @@
     solutionBanner: document.getElementById('solution-banner'),
     btnSolutionRetry: document.getElementById('btn-solution-retry'),
     btnSolutionNext: document.getElementById('btn-solution-next'),
+    btnDeal: document.getElementById('btn-deal'),
+    dealLabel: document.getElementById('deal-label'),
     btnDelink: document.getElementById('btn-delink'),
     btnRotate: document.getElementById('btn-rotate'),
     btnUndo: document.getElementById('btn-undo'),
@@ -271,8 +332,10 @@
 
   const state = {
     level: Math.max(1, parseInt(localStorage.getItem(STORAGE_KEYS.level) || '1', 10) || 1),
-    tiles: [],
-    solutionOrder: [], // [{ id, headColor, tailColor }]
+    totalTiles: 4,
+    deck: [],          // Remaining undealt tile specs [{ id, headColor, tailColor }]
+    tiles: [],         // Dealt tiles currently on canvas
+    solutionOrder: [], // Full valid chain [{ id, headColor, tailColor }]
     nextZ: 1,
     nextStringNum: 1,
     selectedStringId: null,
@@ -284,7 +347,6 @@
     solutionRevealed: false,
     undoStack: [],
 
-    // Camera (world-to-screen: screen = world * zoom + pan)
     cam: {
       x: 0,
       y: 0,
@@ -295,20 +357,37 @@
       animating: false
     },
 
-    // Active pointer interaction
     pointers: new Map(),
-    drag: null, // { mode: 'tile'|'pan', pointerId, startScreenX, startScreenY, lastWorldX, lastWorldY, moved, tileId, stringId, preSnapshot }
-    pinch: null, // { dist, midX, midY }
-    snapPreview: null, // { sourceAnchor, targetAnchor, dx, dy }
+    drag: null,
+    pinch: null,
+    snapPreview: null,
 
-    // Visual effects
     particles: [],
-    animations: new Map(), // tileId -> { scaleVel, scale, popX, popY, flash }
-    viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 }
+    animations: new Map(),
+    viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 },
+    rafId: null
   };
 
   // =========================================================================
-  // 5. Coordinate Transforms & Camera
+  // 6. On-Demand 60fps Render Scheduler (0% CPU when idle!)
+  // =========================================================================
+  function requestRender() {
+    if (state.rafId === null) {
+      state.rafId = requestAnimationFrame(render);
+    }
+  }
+
+  function needsContinuousRender() {
+    return (
+      state.cam.animating ||
+      state.animations.size > 0 ||
+      state.particles.length > 0 ||
+      state.snapPreview !== null
+    );
+  }
+
+  // =========================================================================
+  // 7. Coordinate Transforms & Camera
   // =========================================================================
   function screenToWorld(sx, sy) {
     return {
@@ -317,11 +396,24 @@
     };
   }
 
-  function worldToScreen(wx, wy) {
-    return {
-      x: wx * state.cam.zoom + state.cam.x,
-      y: wy * state.cam.zoom + state.cam.y
+  function getTrayWorldPos() {
+    return screenToWorld(state.viewport.w / 2, state.viewport.h - TRAY_BOTTOM_OFFSET);
+  }
+
+  function isTrayOccupied() {
+    const pos = getTrayWorldPos();
+    const trayBox = {
+      minX: pos.x - HALF_L * 0.85,
+      maxX: pos.x + HALF_L * 0.85,
+      minY: pos.y - HALF_W * 1.15,
+      maxY: pos.y + HALF_W * 1.15
     };
+    for (const t of state.tiles) {
+      if (boundsOverlap(tileBounds(t), trayBox, 0)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function resetCameraImmediate() {
@@ -345,7 +437,7 @@
       if (b.maxY > maxY) maxY = b.maxY;
     }
     const padX = 80;
-    const padY = 130;
+    const padY = 140;
     const bw = Math.max(200, maxX - minX + padX * 2);
     const bh = Math.max(200, maxY - minY + padY * 2);
     const fitZoom = Math.min(1.15, Math.max(0.4, Math.min(state.viewport.w / bw, state.viewport.h / bh)));
@@ -356,19 +448,20 @@
     state.cam.targetX = state.viewport.w / 2 - cx * fitZoom;
     state.cam.targetY = state.viewport.h / 2 - cy * fitZoom;
     state.cam.animating = true;
+    requestRender();
   }
 
   // =========================================================================
-  // 6. Level Generation & Realistic Bottom Tile Heap
+  // 8. Level Generation & One-by-One Tile Dealing
   // =========================================================================
   function generateLevel(levelNum) {
     state.level = Math.max(1, levelNum);
     localStorage.setItem(STORAGE_KEYS.level, String(state.level));
 
     const tileCount = state.level + 3; // Level N -> N + 3 tiles
+    state.totalTiles = tileCount;
     const paletteCount = Math.min(COLORS.length, Math.max(4, Math.min(10, 3 + Math.ceil(state.level * 1.1))));
 
-    // Shuffle palette and pick active subset
     const shuffledColors = [...COLORS].sort(() => Math.random() - 0.5);
     const activeColors = shuffledColors.slice(0, paletteCount);
 
@@ -394,10 +487,10 @@
     }
 
     state.solutionOrder = solutionOrder;
-    dealTilesToHeap(solutionOrder);
+    startDeck(solutionOrder);
   }
 
-  function dealTilesToHeap(solutionOrder) {
+  function startDeck(solutionOrder) {
     resetCameraImmediate();
     state.tiles = [];
     state.undoStack = [];
@@ -416,52 +509,86 @@
     els.solutionBanner.classList.add('hidden');
     setDelinkMode(false);
 
-    // Shuffle order before dealing into heap
+    // Shuffle tile order and randomly flip ends into the draw deck
     const shuffled = [...solutionOrder].sort(() => Math.random() - 0.5);
-
-    const vw = state.viewport.w;
-    const vh = state.viewport.h;
-    const heapCenterY = vh * 0.25; // Lower region in world space (origin is screen center)
-    const spreadX = Math.min(vw * 0.26, 170 + shuffled.length * 7);
-    const spreadY = Math.min(vh * 0.11, 55 + shuffled.length * 2.5);
-    const maxOffsetX = Math.max(100, vw * 0.38 - HALF_L);
-    const maxOffsetY = Math.max(45, vh * 0.16);
-
-    const rotations = [0, 90, 180, 270];
-
-    shuffled.forEach((spec, idx) => {
-      // Randomly flip head/tail when dealing so player rotates to match
+    state.deck = shuffled.map(spec => {
       const flip = Math.random() < 0.5;
-      const headColor = flip ? spec.tailColor : spec.headColor;
-      const tailColor = flip ? spec.headColor : spec.tailColor;
-
-      // Gaussian-biased placement so center of heap is thicker
-      const gx = Math.max(-maxOffsetX, Math.min(maxOffsetX, gaussianRandom() * spreadX * 0.55));
-      const gy = Math.max(-maxOffsetY, Math.min(maxOffsetY, gaussianRandom() * spreadY * 0.55));
-
-      const rot = rotations[Math.floor(Math.random() * rotations.length)];
-
-      state.tiles.push({
+      return {
         id: spec.id,
-        headColor,
-        tailColor,
-        x: Math.round(gx),
-        y: Math.round(heapCenterY + gy),
-        rotation: rot,
-        zIndex: state.nextZ++,
-        width: TILE_WIDTH,
-        length: TILE_LENGTH,
-        stringId: `s${state.nextStringNum++}`,
-        headLinkId: null,
-        tailLinkId: null
-      });
+        headColor: flip ? spec.tailColor : spec.headColor,
+        tailColor: flip ? spec.headColor : spec.tailColor
+      };
     });
 
+    // Deal the very first tile onto the staging tray
+    dealNextTile({ recordUndo: false, silent: true });
     updateHUD();
+    requestRender();
+  }
+
+  function dealNextTile({ recordUndo = true, silent = false } = {}) {
+    if (state.deck.length === 0 || state.solutionRevealed) return null;
+
+    const snap = recordUndo ? captureSnapshot() : null;
+    const spec = state.deck.shift();
+    const pos = getTrayWorldPos();
+
+    // If the tray already has a tile sitting on it, offset slightly so it doesn't stack invisibly
+    let spawnX = Math.round(pos.x);
+    let spawnY = Math.round(pos.y);
+    if (isTrayOccupied()) {
+      const step = 18;
+      let tries = 0;
+      while (tries < 8) {
+        const angle = (tries * Math.PI) / 4;
+        const candX = Math.round(pos.x + Math.cos(angle) * (step * (tries + 1)));
+        const candY = Math.round(pos.y - Math.abs(Math.sin(angle)) * (step * (tries + 1)) - 12);
+        const testTile = { x: candX, y: candY, rotation: 0 };
+        const overlaps = state.tiles.some(t => boundsOverlap(tileBounds(t), tileBounds(testTile), 8));
+        if (!overlaps) {
+          spawnX = candX;
+          spawnY = candY;
+          break;
+        }
+        tries++;
+      }
+    }
+
+    const tile = {
+      id: spec.id,
+      headColor: spec.headColor,
+      tailColor: spec.tailColor,
+      x: spawnX,
+      y: spawnY,
+      rotation: 0, // Clean horizontal presentation in the tray; player rotates 90° as needed
+      zIndex: state.nextZ++,
+      width: TILE_WIDTH,
+      length: TILE_LENGTH,
+      stringId: `s${state.nextStringNum++}`,
+      headLinkId: null,
+      tailLinkId: null
+    };
+
+    state.tiles.push(tile);
+    state.selectedStringId = tile.stringId;
+    state.selectedTileId = tile.id;
+    triggerTileAnim(tile.id, { scale: 1.12, flash: 0.45 });
+
+    if (recordUndo && snap) pushUndo(snap);
+    if (!silent) sound.playDeal();
+    updateHUD();
+    requestRender();
+    return tile;
+  }
+
+  function autoDealIfTrayClear() {
+    if (state.deck.length > 0 && !state.solutionRevealed && !isTrayOccupied()) {
+      dealNextTile({ recordUndo: false, silent: false });
+    }
   }
 
   // =========================================================================
-  // 7. Tile / String Graph Utilities & Undo
+  // 9. Tile / String Graph Utilities & Undo
   // =========================================================================
   function getTileById(id) {
     return state.tiles.find(t => t.id === id) || null;
@@ -478,31 +605,24 @@
     }
   }
 
-  function isTileBuried(tile) {
-    const tb = tileBounds(tile);
-    for (const other of state.tiles) {
-      if (other.stringId === tile.stringId) continue;
-      if (other.zIndex > tile.zIndex) {
-        const ob = tileBounds(other);
-        if (boundsOverlap(tb, ob, 4)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
   function captureSnapshot() {
-    return state.tiles.map(t => ({
-      id: t.id,
-      x: t.x,
-      y: t.y,
-      rotation: t.rotation,
-      zIndex: t.zIndex,
-      stringId: t.stringId,
-      headLinkId: t.headLinkId,
-      tailLinkId: t.tailLinkId
-    }));
+    return {
+      deck: state.deck.map(d => ({ ...d })),
+      tiles: state.tiles.map(t => ({
+        id: t.id,
+        headColor: t.headColor,
+        tailColor: t.tailColor,
+        x: t.x,
+        y: t.y,
+        rotation: t.rotation,
+        zIndex: t.zIndex,
+        width: t.width,
+        length: t.length,
+        stringId: t.stringId,
+        headLinkId: t.headLinkId,
+        tailLinkId: t.tailLinkId
+      }))
+    };
   }
 
   function pushUndo(snapshot) {
@@ -515,29 +635,19 @@
   function performUndo() {
     if (state.undoStack.length === 0) return;
     const snap = state.undoStack.pop();
-    const map = new Map(snap.map(s => [s.id, s]));
-    for (const t of state.tiles) {
-      const s = map.get(t.id);
-      if (s) {
-        t.x = s.x;
-        t.y = s.y;
-        t.rotation = s.rotation;
-        t.zIndex = s.zIndex;
-        t.stringId = s.stringId;
-        t.headLinkId = s.headLinkId;
-        t.tailLinkId = s.tailLinkId;
-      }
-    }
+    state.deck = snap.deck.map(d => ({ ...d }));
+    state.tiles = snap.tiles.map(t => ({ ...t }));
     state.levelSolved = false;
     state.solutionRevealed = false;
     els.solutionBanner.classList.add('hidden');
     hideModal(els.modalWin);
     sound.playRotate();
     updateHUD();
+    requestRender();
   }
 
   // =========================================================================
-  // 8. Rotation (Strict 90° Increments)
+  // 10. Rotation (Strict 90° Increments)
   // =========================================================================
   function rotateString(stringId, pivotTile = null) {
     const group = getStringTiles(stringId);
@@ -566,16 +676,16 @@
     pushUndo(snap);
     sound.playRotate();
     updateHUD();
+    requestRender();
   }
 
   // =========================================================================
-  // 9. Magnetic Snap Detection (Non-Branching: Straight + 90° L-Corners)
+  // 11. Magnetic Snap Detection (Non-Branching: Straight + 90° L-Corners)
   // =========================================================================
   function findBestSnap(draggedStringId) {
     const draggedTiles = getStringTiles(draggedStringId);
     if (draggedTiles.length === 0) return null;
 
-    // Collect free (unlinked) anchors on the dragged string
     const draggedAnchors = [];
     for (const t of draggedTiles) {
       if (t.headLinkId === null) draggedAnchors.push(getEndAnchor(t, 'head'));
@@ -583,11 +693,9 @@
     }
     if (draggedAnchors.length === 0) return null;
 
-    // Collect free (unlinked) anchors on stationary, unburied tiles
     const targetAnchors = [];
     for (const t of state.tiles) {
       if (t.stringId === draggedStringId) continue;
-      if (isTileBuried(t)) continue; // Cannot snap to buried tiles in the heap
       if (t.headLinkId === null) targetAnchors.push(getEndAnchor(t, 'head'));
       if (t.tailLinkId === null) targetAnchors.push(getEndAnchor(t, 'tail'));
     }
@@ -600,12 +708,10 @@
         if (src.color !== dst.color) continue;
 
         const dot = src.nx * dst.nx + src.ny * dst.ny;
-        // dot === 1 means parallel same-direction side-by-side -> disallowed
-        if (dot === 1) continue;
+        if (dot === 1) continue; // Same-direction parallel side-by-side disallowed
 
         const candidates = [];
         if (dot === -1) {
-          // Straight collinear end-to-end snap
           candidates.push({
             dx: dst.tipX - src.tipX,
             dy: dst.tipY - src.tipY,
@@ -613,8 +719,7 @@
             glowY: dst.tipY
           });
         } else if (dot === 0) {
-          // 90° L-corner flush snap (two valid flush-corner configurations)
-          // Config A: src tip meets dst's end-side
+          // 90° L-corner flush snap (Config A & B)
           const ax = dst.squareX - src.nx * HALF_W;
           const ay = dst.squareY - src.ny * HALF_W;
           candidates.push({
@@ -624,7 +729,6 @@
             glowY: ay
           });
 
-          // Config B: dst tip meets src's end-side
           const bx = src.squareX - dst.nx * HALF_W;
           const by = src.squareY - dst.ny * HALF_W;
           candidates.push({
@@ -638,7 +742,6 @@
         for (const c of candidates) {
           const dist = Math.hypot(c.dx, c.dy);
           if (dist < bestDist) {
-            // Check no overlap between dragged string at snapped position and target string
             const targetStringTiles = getStringTiles(dst.tile.stringId);
             if (!wouldStringsOverlap(draggedTiles, c.dx, c.dy, targetStringTiles)) {
               bestDist = dist;
@@ -664,7 +767,6 @@
       const mb = tileBounds(m, dx, dy);
       for (const s of stationaryTiles) {
         const sb = tileBounds(s);
-        // Allow flush edge contact (margin = 2px)
         if (boundsOverlap(mb, sb, 2)) {
           return true;
         }
@@ -678,13 +780,11 @@
     const dstTile = snap.targetAnchor.tile;
     const draggedGroup = getStringTiles(srcTile.stringId);
 
-    // Translate entire dragged string flush
     for (const t of draggedGroup) {
       t.x += snap.dx;
       t.y += snap.dy;
     }
 
-    // Link the two ends (strictly 1 link per end)
     if (snap.sourceAnchor.end === 'head') {
       srcTile.headLinkId = dstTile.id;
     } else {
@@ -697,7 +797,6 @@
       dstTile.tailLinkId = srcTile.id;
     }
 
-    // Merge stringIds
     const mergedId = dstTile.stringId;
     for (const t of draggedGroup) {
       t.stringId = mergedId;
@@ -705,7 +804,6 @@
     state.selectedStringId = mergedId;
     raiseStringToTop(mergedId);
 
-    // Juice: bounce + particles + sound + haptic
     const mergedGroup = getStringTiles(mergedId);
     for (const t of mergedGroup) {
       triggerTileAnim(t.id, { scale: 1.07, flash: 1 });
@@ -716,10 +814,11 @@
 
     checkWinCondition();
     updateHUD();
+    requestRender();
   }
 
   // =========================================================================
-  // 10. De-Link & Graph Component Splitting
+  // 12. De-Link & Graph Component Splitting
   // =========================================================================
   function delinkTile(tile) {
     if (tile.headLinkId === null && tile.tailLinkId === null) return false;
@@ -748,7 +847,6 @@
       tile.tailLinkId = null;
     }
 
-    // Slight pop separation away from former neighbors' average center
     if (neighbors.length > 0) {
       let ax = 0, ay = 0;
       for (const n of neighbors) {
@@ -766,7 +864,6 @@
       tile.y += Math.round(vy * 14);
     }
 
-    // BFS over all tiles previously in affectedStringId to reassign connected components
     const componentTiles = state.tiles.filter(t => t.stringId === affectedStringId);
     const visited = new Set();
     for (const start of componentTiles) {
@@ -800,11 +897,12 @@
     sound.playDelink();
     if (navigator.vibrate) navigator.vibrate(10);
     updateHUD();
+    requestRender();
     return true;
   }
 
   // =========================================================================
-  // 11. Win Check & Solution Reveal
+  // 13. Win Check & Solution Reveal
   // =========================================================================
   function getDistinctStringCount() {
     const set = new Set();
@@ -814,13 +912,17 @@
 
   function checkWinCondition() {
     if (state.levelSolved || state.solutionRevealed) return;
-    if (state.tiles.length > 0 && getDistinctStringCount() === 1) {
+    if (
+      state.deck.length === 0 &&
+      state.tiles.length === state.totalTiles &&
+      getDistinctStringCount() === 1
+    ) {
       state.levelSolved = true;
       setDelinkMode(false);
       sound.playWin();
       spawnConfetti();
       els.winTitle.textContent = `Level ${state.level} Complete!`;
-      els.winSubtitle.textContent = `All ${state.tiles.length} tiles linked into one continuous chain.`;
+      els.winSubtitle.textContent = `All ${state.totalTiles} tiles linked into one continuous chain.`;
       setTimeout(() => {
         if (state.levelSolved) showModal(els.modalWin);
       }, 420);
@@ -834,40 +936,35 @@
     state.levelSolved = false;
     state.undoStack = [];
     state.snapPreview = null;
+    state.deck = [];
 
-    // Arrange tiles into a clean horizontal snake/serpentine chain
     const order = state.solutionOrder;
     const count = order.length;
     const perRow = Math.max(3, Math.min(6, Math.ceil(Math.sqrt(count * 1.4))));
     const mergedId = `s${state.nextStringNum++}`;
 
-    // Build positions along a clean snake:
-    // Row 0 goes right (0°), then a vertical turn tile (90°), Row 1 goes left (180°), etc.
-    let cx = 0;
-    let cy = 0;
-    let dir = 1; // +1 right, -1 left
+    // Rebuild all tiles from solutionOrder (including any that were still in the deck)
+    state.tiles = [];
+    let dir = 1;
     let rowCount = 0;
     let prevTile = null;
 
-    const placed = [];
-
     for (let i = 0; i < count; i++) {
       const spec = order[i];
-      const tile = getTileById(spec.id);
-      if (!tile) continue;
-
-      // Ensure headColor/tailColor matches solution orientation
-      const flipped = tile.headColor !== spec.headColor || tile.tailColor !== spec.tailColor;
-      if (flipped) {
-        const tmp = tile.headColor;
-        tile.headColor = tile.tailColor;
-        tile.tailColor = tmp;
-      }
-
-      tile.headLinkId = null;
-      tile.tailLinkId = null;
-      tile.stringId = mergedId;
-      tile.zIndex = state.nextZ++;
+      const tile = {
+        id: spec.id,
+        headColor: spec.headColor,
+        tailColor: spec.tailColor,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        zIndex: state.nextZ++,
+        width: TILE_WIDTH,
+        length: TILE_LENGTH,
+        stringId: mergedId,
+        headLinkId: null,
+        tailLinkId: null
+      };
 
       if (i === 0) {
         tile.rotation = 0;
@@ -875,23 +972,19 @@
         tile.y = 0;
         rowCount = 1;
       } else if (rowCount >= perRow) {
-        // Vertical turn down (90°: head is top, tail is bottom)
         tile.rotation = 90;
         const prevTail = getEndAnchor(prevTile, 'tail');
-        // Flush corner: head tip meets prev's bottom end-side
         tile.x = prevTail.squareX;
         tile.y = prevTail.squareY + HALF_W + HALF_L;
         dir = -dir;
         rowCount = 0;
       } else if (prevTile.rotation === 90) {
-        // Turning from vertical into horizontal
         tile.rotation = dir === 1 ? 0 : 180;
         const prevTail = getEndAnchor(prevTile, 'tail');
         tile.x = prevTail.squareX + dir * (HALF_W + HALF_L);
         tile.y = prevTail.squareY;
         rowCount = 1;
       } else {
-        // Straight horizontal continuation
         tile.rotation = dir === 1 ? 0 : 180;
         const prevTail = getEndAnchor(prevTile, 'tail');
         tile.x = prevTail.tipX + dir * HALF_L;
@@ -904,8 +997,8 @@
         tile.headLinkId = prevTile.id;
       }
 
+      state.tiles.push(tile);
       prevTile = tile;
-      placed.push(tile);
       triggerTileAnim(tile.id, { scale: 1.06, flash: 0.8 });
     }
 
@@ -913,55 +1006,59 @@
     centerCameraSmooth();
     sound.playSnap(count);
     updateHUD();
+    requestRender();
   }
 
   // =========================================================================
-  // 12. Visual Effects (Animations & Particles)
+  // 14. Visual Effects (Animations & Particles)
   // =========================================================================
   function triggerTileAnim(tileId, props) {
     const existing = state.animations.get(tileId) || { scale: 1, flash: 0 };
     state.animations.set(tileId, { ...existing, ...props });
+    requestRender();
   }
 
-  function spawnSnapParticles(wx, wy, colorHex, count = 12) {
+  function spawnSnapParticles(wx, wy, colorHex, count = 10) {
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-      const speed = 1.8 + Math.random() * 3.2;
+      const speed = 1.8 + Math.random() * 3.0;
       state.particles.push({
         x: wx,
         y: wy,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        size: 3 + Math.random() * 3.5,
+        size: 3 + Math.random() * 3.2,
         color: colorHex,
         life: 1,
-        decay: 0.032 + Math.random() * 0.02
+        decay: 0.036 + Math.random() * 0.02
       });
     }
+    requestRender();
   }
 
   function spawnConfetti() {
     const cx = state.tiles.reduce((s, t) => s + t.x, 0) / (state.tiles.length || 1);
     const cy = state.tiles.reduce((s, t) => s + t.y, 0) / (state.tiles.length || 1);
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 36; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 2.5 + Math.random() * 6.5;
+      const speed = 2.5 + Math.random() * 6.0;
       const cKey = COLORS[Math.floor(Math.random() * COLORS.length)];
       state.particles.push({
         x: cx + (Math.random() - 0.5) * 140,
         y: cy + (Math.random() - 0.5) * 80,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 2,
-        size: 4 + Math.random() * 4.5,
+        size: 4 + Math.random() * 4.2,
         color: COLOR_MAP[cKey].hex,
         life: 1,
-        decay: 0.014 + Math.random() * 0.012
+        decay: 0.016 + Math.random() * 0.012
       });
     }
+    requestRender();
   }
 
   // =========================================================================
-  // 13. Pointer, Touch & Keyboard Input
+  // 15. Pointer, Touch & Keyboard Input
   // =========================================================================
   function isDelinkActive() {
     return state.delinkMode || state.xKeyHeld;
@@ -973,24 +1070,25 @@
     els.btnDelink.setAttribute('aria-pressed', String(active));
     els.delinkBanner.classList.toggle('hidden', !active);
     canvas.classList.toggle('delink-mode', isDelinkActive());
+    requestRender();
   }
 
   function hitTestTopTile(wx, wy) {
-    // Evaluate in descending zIndex order so topmost tile in heap is always selected
-    const sorted = [...state.tiles].sort((a, b) => b.zIndex - a.zIndex);
-    for (const t of sorted) {
-      if (pointInTile(wx, wy, t)) return t;
+    let best = null;
+    for (const t of state.tiles) {
+      if (pointInTile(wx, wy, t)) {
+        if (!best || t.zIndex > best.zIndex) best = t;
+      }
     }
-    return null;
+    return best;
   }
 
   function onPointerDown(e) {
-    if (e.button === 2) return; // Right-click handled by contextmenu
+    if (e.button === 2) return;
     canvas.setPointerCapture(e.pointerId);
     state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     state.cam.animating = false;
 
-    // Two-finger pinch/pan on touch
     if (state.pointers.size === 2) {
       state.drag = null;
       state.snapPreview = null;
@@ -1000,12 +1098,12 @@
         midX: (pts[0].x + pts[1].x) / 2,
         midY: (pts[0].y + pts[1].y) / 2
       };
+      requestRender();
       return;
     }
 
     const w = screenToWorld(e.clientX, e.clientY);
 
-    // Middle-click or Space+drag always pans
     if (e.button === 1 || state.spaceHeld) {
       state.drag = {
         mode: 'pan',
@@ -1047,8 +1145,8 @@
         preSnapshot
       };
       canvas.classList.add('dragging');
+      requestRender();
     } else {
-      // Dragging empty canvas pans the workspace
       state.drag = {
         mode: 'pan',
         pointerId: e.pointerId,
@@ -1066,7 +1164,6 @@
     if (!state.pointers.has(e.pointerId)) return;
     state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // Pinch zoom + pan
     if (state.pointers.size === 2 && state.pinch) {
       const pts = [...state.pointers.values()];
       const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -1080,6 +1177,7 @@
       state.cam.y = newMidY - worldBefore.y * state.cam.zoom;
 
       state.pinch = { dist: newDist, midX: newMidX, midY: newMidY };
+      requestRender();
       return;
     }
 
@@ -1095,6 +1193,7 @@
       state.cam.y += e.clientY - state.drag.lastScreenY;
       state.drag.lastScreenX = e.clientX;
       state.drag.lastScreenY = e.clientY;
+      requestRender();
     } else if (state.drag.mode === 'tile' && state.drag.moved) {
       const w = screenToWorld(e.clientX, e.clientY);
       const dx = w.x - state.drag.lastWorldX;
@@ -1108,8 +1207,8 @@
         t.y += dy;
       }
 
-      // Live magnetic snap preview
       state.snapPreview = findBestSnap(state.drag.stringId);
+      requestRender();
     }
   }
 
@@ -1127,23 +1226,23 @@
 
     if (drag.mode === 'tile') {
       if (!drag.moved) {
-        // Single click/tap without drag -> Rotate 90°
         const tile = getTileById(drag.tileId);
         if (tile) {
           rotateString(tile.stringId, tile);
         }
       } else {
-        // Dragged: check magnetic snap on release
         const snap = findBestSnap(drag.stringId);
         pushUndo(drag.preSnapshot);
         if (snap) {
           applySnap(snap);
         } else {
-          // Soft bounds clamp so tiles aren't lost off-world
           clampStringSoftBounds(drag.stringId);
         }
+        // Automatically deal the next tile when the player moves/links the tile off the tray
+        autoDealIfTrayClear();
       }
       state.snapPreview = null;
+      requestRender();
     }
   }
 
@@ -1173,6 +1272,7 @@
     state.cam.zoom = Math.max(0.35, Math.min(2.2, state.cam.zoom * factor));
     state.cam.x = e.clientX - worldBefore.x * state.cam.zoom;
     state.cam.y = e.clientY - worldBefore.y * state.cam.zoom;
+    requestRender();
   }
 
   function onContextMenu(e) {
@@ -1196,7 +1296,10 @@
       if (!e.repeat) {
         state.xKeyHeld = true;
         canvas.classList.toggle('delink-mode', isDelinkActive());
+        requestRender();
       }
+    } else if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey) {
+      dealNextTile({ recordUndo: true, silent: false });
     } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) {
       if (state.selectedStringId) {
         const pivot = getTileById(state.selectedTileId);
@@ -1221,11 +1324,12 @@
     } else if (e.key === 'x' || e.key === 'X') {
       state.xKeyHeld = false;
       canvas.classList.toggle('delink-mode', isDelinkActive());
+      requestRender();
     }
   }
 
   // =========================================================================
-  // 14. Canvas Renderer (60fps Loop)
+  // 16. Fast Canvas Renderer (Cached Shadows & On-Demand Frames)
   // =========================================================================
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
@@ -1236,86 +1340,67 @@
     canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
+    requestRender();
   }
 
-  function drawRoundedHalf(ctx, x, y, w, h, radii) {
-    const [tl, tr, br, bl] = radii;
-    ctx.beginPath();
-    ctx.moveTo(x + tl, y);
-    ctx.lineTo(x + w - tr, y);
-    if (tr) ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
-    ctx.lineTo(x + w, y + h - br);
-    if (br) ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
-    ctx.lineTo(x + bl, y + h);
-    if (bl) ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
-    ctx.lineTo(x, y + tl);
-    if (tl) ctx.quadraticCurveTo(x, y, x + tl, y);
-    ctx.closePath();
+  function drawDealTray(isDark) {
+    if (state.deck.length === 0 || state.solutionRevealed) return;
+    const cx = state.viewport.w / 2;
+    const cy = state.viewport.h - TRAY_BOTTOM_OFFSET;
+    const tw = (TILE_LENGTH + 26) * Math.min(1, state.cam.zoom);
+    const th = (TILE_WIDTH + 24) * Math.min(1, state.cam.zoom);
+
+    ctx.save();
+    drawRoundedHalf(ctx, cx - tw / 2, cy - th / 2, tw, th, [16, 16, 16, 16]);
+    ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(31, 36, 43, 0.035)';
+    ctx.fill();
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(31, 36, 43, 0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Subtle label above the tray
+    ctx.setLineDash([]);
+    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.42)' : 'rgba(31, 36, 43, 0.42)';
+    ctx.fillText(`Next tile · ${state.deck.length} remaining`, cx, cy - th / 2 - 6);
+    ctx.restore();
   }
 
-  function drawTile(tile, isDark, isDragged, isSelected, minZ, maxZ) {
+  function drawTile(tile, isDark, isDragged, isSelected) {
     const anim = state.animations.get(tile.id);
     const animScale = anim ? anim.scale : 1;
     const flash = anim ? anim.flash : 0;
     const liftScale = isDragged ? 1.045 : 1;
     const totalScale = animScale * liftScale;
 
-    // Normalized depth in heap for subtle depth shading
-    const depthRatio = maxZ > minZ ? (tile.zIndex - minZ) / (maxZ - minZ) : 1;
-
     ctx.save();
     ctx.translate(tile.x, tile.y);
     ctx.rotate((tile.rotation * Math.PI) / 180);
     ctx.scale(totalScale, totalScale);
 
-    // Drop shadow (wider & softer when lifted/dragged, tighter when lower in heap)
-    ctx.save();
-    drawRoundedHalf(ctx, -HALF_L, -HALF_W, TILE_LENGTH, TILE_WIDTH, [CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS]);
-    if (isDragged) {
-      ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(20, 24, 34, 0.28)';
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 12;
-    } else {
-      const blur = 5 + depthRatio * 7;
-      const offY = 2 + depthRatio * 3.5;
-      ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(20, 24, 34, 0.2)';
-      ctx.shadowBlur = blur;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = offY;
-    }
-    ctx.fillStyle = isDark ? '#2B2E36' : '#FFFFFF';
-    ctx.fill();
-    ctx.restore();
+    // Pre-rendered shadow sprite (zero shadowBlur cost!)
+    const sp = isDark
+      ? (isDragged ? shadowSprites.darkLift : shadowSprites.darkRest)
+      : (isDragged ? shadowSprites.lightLift : shadowSprites.lightRest);
+    ctx.drawImage(sp.canvas, -sp.w / 2, -sp.h / 2, sp.w, sp.h);
 
-    // Head half (left: -HALF_L to 0)
-    const headHex = COLOR_MAP[tile.headColor].hex;
+    // Head half (left)
     drawRoundedHalf(ctx, -HALF_L, -HALF_W, HALF_L, TILE_WIDTH, [CORNER_RADIUS, 0, 0, CORNER_RADIUS]);
-    ctx.fillStyle = headHex;
+    ctx.fillStyle = COLOR_MAP[tile.headColor].hex;
     ctx.fill();
 
-    // Tail half (right: 0 to +HALF_L)
-    const tailHex = COLOR_MAP[tile.tailColor].hex;
+    // Tail half (right)
     drawRoundedHalf(ctx, 0, -HALF_W, HALF_L, TILE_WIDTH, [0, CORNER_RADIUS, CORNER_RADIUS, 0]);
-    ctx.fillStyle = tailHex;
+    ctx.fillStyle = COLOR_MAP[tile.tailColor].hex;
     ctx.fill();
 
-    // Subtle matte tactile top highlight
-    const grad = ctx.createLinearGradient(0, -HALF_W, 0, HALF_W);
-    grad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.0)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+    // Cached matte tactile highlight
     drawRoundedHalf(ctx, -HALF_L, -HALF_W, TILE_LENGTH, TILE_WIDTH, [CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS]);
-    ctx.fillStyle = grad;
+    ctx.fillStyle = tileHighlightGrad;
     ctx.fill();
-
-    // Slight dimmer overlay for deeper tiles in the heap (not dragged)
-    if (!isDragged && depthRatio < 0.7 && tile.headLinkId === null && tile.tailLinkId === null) {
-      const dimAlpha = (0.7 - depthRatio) * 0.14;
-      drawRoundedHalf(ctx, -HALF_L, -HALF_W, TILE_LENGTH, TILE_WIDTH, [CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS, CORNER_RADIUS]);
-      ctx.fillStyle = `rgba(0, 0, 0, ${dimAlpha.toFixed(3)})`;
-      ctx.fill();
-    }
 
     // Center divider seam
     ctx.beginPath();
@@ -1325,7 +1410,7 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Crisp outer border (especially important for White tiles on light bg, Black on dark bg)
+    // Crisp outer border
     drawRoundedHalf(ctx, -HALF_L + 0.75, -HALF_W + 0.75, TILE_LENGTH - 1.5, TILE_WIDTH - 1.5, [CORNER_RADIUS - 0.5, CORNER_RADIUS - 0.5, CORNER_RADIUS - 0.5, CORNER_RADIUS - 0.5]);
     const hasWhite = tile.headColor === 'white' || tile.tailColor === 'white';
     const hasBlack = tile.headColor === 'black' || tile.tailColor === 'black';
@@ -1341,7 +1426,7 @@
     }
     ctx.stroke();
 
-    // Subtle magnetic bond indicator dots on linked ends
+    // Bond indicators on linked ends
     if (tile.headLinkId !== null) {
       drawBondIndicator(ctx, -HALF_L + 7, 0, tile.headColor);
     }
@@ -1356,7 +1441,7 @@
       ctx.fill();
     }
 
-    // Selection outline (subtle) or De-link hoverable outline
+    // Selection outline
     if (isSelected && !isDragged && !state.levelSolved) {
       drawRoundedHalf(ctx, -HALF_L - 2, -HALF_W - 2, TILE_LENGTH + 4, TILE_WIDTH + 4, [CORNER_RADIUS + 2, CORNER_RADIUS + 2, CORNER_RADIUS + 2, CORNER_RADIUS + 2]);
       ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(58, 134, 255, 0.45)';
@@ -1364,7 +1449,7 @@
       ctx.stroke();
     }
 
-    // In De-link mode, highlight linked tiles with a subtle dashed ring
+    // De-link highlight
     if (isDelinkActive() && (tile.headLinkId !== null || tile.tailLinkId !== null)) {
       ctx.save();
       ctx.setLineDash([5, 4]);
@@ -1378,13 +1463,13 @@
     ctx.restore();
   }
 
-  function drawBondIndicator(ctx, x, y, colorKey) {
-    ctx.beginPath();
-    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = colorKey === 'white' || colorKey === 'yellow'
+  function drawBondIndicator(c, x, y, colorKey) {
+    c.beginPath();
+    c.arc(x, y, 3.2, 0, Math.PI * 2);
+    c.fillStyle = colorKey === 'white' || colorKey === 'yellow'
       ? 'rgba(31, 36, 43, 0.35)'
       : 'rgba(255, 255, 255, 0.55)';
-    ctx.fill();
+    c.fill();
   }
 
   function drawBackground(isDark) {
@@ -1392,18 +1477,16 @@
     ctx.fillStyle = isDark ? '#1E1F24' : '#EFECE6';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle dot grid in world space so panning/zooming feels grounded
-    const spacing = 48;
-    const zoom = state.cam.zoom;
-    const screenSpacing = spacing * zoom;
-    if (screenSpacing >= 16) {
-      const startX = ((state.cam.x % screenSpacing) + screenSpacing) % screenSpacing;
-      const startY = ((state.cam.y % screenSpacing) + screenSpacing) % screenSpacing;
+    // Lightweight world-space dot grid
+    const spacing = 48 * state.cam.zoom;
+    if (spacing >= 20) {
+      const startX = ((state.cam.x % spacing) + spacing) % spacing;
+      const startY = ((state.cam.y % spacing) + spacing) % spacing;
       ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(31, 36, 43, 0.055)';
-      const r = Math.max(1, 1.3 * Math.min(1, zoom));
-      for (let x = startX; x < w; x += screenSpacing) {
-        for (let y = startY; y < h; y += screenSpacing) {
-          ctx.fillRect(x - r * 0.5, y - r * 0.5, r, r);
+      const r = Math.max(1, 1.3 * Math.min(1, state.cam.zoom));
+      for (let x = startX; x < w; x += spacing) {
+        for (let y = startY; y < h; y += spacing) {
+          ctx.fillRect(x, y, r, r);
         }
       }
     }
@@ -1432,7 +1515,6 @@
   }
 
   function stepAnimations() {
-    // Smooth camera animation
     if (state.cam.animating) {
       const ease = 0.14;
       state.cam.x += (state.cam.targetX - state.cam.x) * ease;
@@ -1450,16 +1532,14 @@
       }
     }
 
-    // Tile bounce & flash decay
     for (const [id, anim] of state.animations.entries()) {
-      anim.scale += (1 - anim.scale) * 0.18;
-      anim.flash *= 0.86;
-      if (Math.abs(anim.scale - 1) < 0.002 && anim.flash < 0.01) {
+      anim.scale += (1 - anim.scale) * 0.2;
+      anim.flash *= 0.85;
+      if (Math.abs(anim.scale - 1) < 0.003 && anim.flash < 0.01) {
         state.animations.delete(id);
       }
     }
 
-    // Particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.x += p.vx;
@@ -1472,6 +1552,7 @@
   }
 
   function render(now) {
+    state.rafId = null;
     stepAnimations();
 
     const isDark = document.body.dataset.theme === 'dark';
@@ -1481,28 +1562,23 @@
     ctx.scale(dpr, dpr);
 
     drawBackground(isDark);
+    drawDealTray(isDark);
 
-    // Apply camera transform
     ctx.save();
     ctx.translate(state.cam.x, state.cam.y);
     ctx.scale(state.cam.zoom, state.cam.zoom);
 
-    // Render tiles in ascending zIndex order
     const sorted = [...state.tiles].sort((a, b) => a.zIndex - b.zIndex);
-    const minZ = sorted.length ? sorted[0].zIndex : 0;
-    const maxZ = sorted.length ? sorted[sorted.length - 1].zIndex : 1;
     const draggedStringId = state.drag && state.drag.mode === 'tile' && state.drag.moved ? state.drag.stringId : null;
 
     for (const tile of sorted) {
       const isDragged = draggedStringId !== null && tile.stringId === draggedStringId;
       const isSelected = state.selectedStringId !== null && tile.stringId === state.selectedStringId;
-      drawTile(tile, isDark, isDragged, isSelected, minZ, maxZ);
+      drawTile(tile, isDark, isDragged, isSelected);
     }
 
-    // Magnetic snap preview halo
     drawSnapPreview(now);
 
-    // Particles
     for (const p of state.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
@@ -1516,19 +1592,25 @@
     ctx.restore();
     ctx.restore();
 
-    requestAnimationFrame(render);
+    if (needsContinuousRender()) {
+      requestRender();
+    }
   }
 
   // =========================================================================
-  // 15. HUD, Theme, Sound & Modals
+  // 17. HUD, Theme, Sound & Modals
   // =========================================================================
   function updateHUD() {
     els.levelLabel.textContent = `Level ${state.level}`;
     els.btnPrevLevel.disabled = state.level <= 1;
     els.btnUndo.disabled = state.undoStack.length === 0;
 
-    const total = state.tiles.length;
-    const groups = getDistinctStringCount();
+    const inDeck = state.deck.length;
+    els.btnDeal.disabled = inDeck === 0 || state.solutionRevealed;
+    els.dealLabel.textContent = inDeck > 0 ? `Next (${inDeck})` : 'Next';
+
+    const total = state.totalTiles;
+    const groups = getDistinctStringCount() + inDeck;
     const linksNeeded = Math.max(0, groups - 1);
 
     if (state.levelSolved) {
@@ -1536,6 +1618,9 @@
       els.remainingPill.classList.add('solved');
     } else if (state.solutionRevealed) {
       els.remainingPill.textContent = `${total} tiles · Solution`;
+      els.remainingPill.classList.remove('solved');
+    } else if (inDeck > 0) {
+      els.remainingPill.textContent = `${inDeck} in deck · ${linksNeeded} link${linksNeeded === 1 ? '' : 's'} left`;
       els.remainingPill.classList.remove('solved');
     } else {
       const unlinkedCount = state.tiles.filter(t => t.headLinkId === null && t.tailLinkId === null).length;
@@ -1556,6 +1641,7 @@
     els.iconThemeLight.classList.toggle('hidden', !isDark);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', isDark ? '#1E1F24' : '#EFECE6');
+    requestRender();
   }
 
   function applySoundUI() {
@@ -1573,7 +1659,7 @@
   }
 
   // =========================================================================
-  // 16. Wire Up Events & Initialize
+  // 18. Wire Up Events & Initialize
   // =========================================================================
   canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
@@ -1616,15 +1702,16 @@
   });
 
   els.btnRevealSolution.addEventListener('click', revealSolution);
-  els.btnGiveUpReset.addEventListener('click', () => dealTilesToHeap(state.solutionOrder));
+  els.btnGiveUpReset.addEventListener('click', () => startDeck(state.solutionOrder));
   els.btnGiveUpCancel.addEventListener('click', () => hideModal(els.modalGiveUp));
   els.modalGiveUp.addEventListener('click', e => {
     if (e.target === els.modalGiveUp) hideModal(els.modalGiveUp);
   });
 
-  els.btnSolutionRetry.addEventListener('click', () => dealTilesToHeap(state.solutionOrder));
+  els.btnSolutionRetry.addEventListener('click', () => startDeck(state.solutionOrder));
   els.btnSolutionNext.addEventListener('click', () => generateLevel(state.level + 1));
 
+  els.btnDeal.addEventListener('click', () => dealNextTile({ recordUndo: true, silent: false }));
   els.btnDelink.addEventListener('click', () => setDelinkMode(!state.delinkMode));
 
   els.btnRotate.addEventListener('click', () => {
@@ -1632,7 +1719,6 @@
       const pivot = getTileById(state.selectedTileId);
       rotateString(state.selectedStringId, pivot);
     } else if (state.tiles.length > 0) {
-      // Rotate topmost tile if none selected yet
       const top = [...state.tiles].sort((a, b) => b.zIndex - a.zIndex)[0];
       state.selectedStringId = top.stringId;
       state.selectedTileId = top.id;
@@ -1641,7 +1727,7 @@
   });
 
   els.btnUndo.addEventListener('click', performUndo);
-  els.btnReset.addEventListener('click', () => dealTilesToHeap(state.solutionOrder));
+  els.btnReset.addEventListener('click', () => startDeck(state.solutionOrder));
   els.btnCenter.addEventListener('click', centerCameraSmooth);
 
   els.btnWinAdmire.addEventListener('click', () => hideModal(els.modalWin));
@@ -1653,5 +1739,4 @@
   applyTheme(savedTheme);
   applySoundUI();
   generateLevel(state.level);
-  requestAnimationFrame(render);
 })();
