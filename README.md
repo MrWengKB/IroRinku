@@ -36,10 +36,11 @@ Pull elongated dual-color tiles dealt one by one from the bottom tray, rotate th
 
 Zero-dependency static web app:
 
-- `index.html` — Layout, minimalist HUD, modals, and favicon links
+- `index.html` — Layout, minimalist HUD, modals, PWA manifest, and favicon links
 - `style.css` — Light (`#EFECE6`) and Dark (`#1E1F24`) themes, responsive glassmorphic controls
-- `script.js` — On-demand HTML5 Canvas renderer with cached shadow sprites, level generator, one-by-one deck dealing, magnetic snap solver, BFS de-link graph splitter, and Web Audio API sound effects
-- `favicon.svg` / `favicon.png` / `favicon.ico` — 45° Violet & Pink tile icon on a Teal background
+- `script.js` — On-demand HTML5 Canvas renderer with cached shadow sprites, level generator, one-by-one deck dealing, magnetic snap solver, BFS de-link graph splitter, Web Audio API sound effects, and service worker registration
+- `manifest.webmanifest` / `sw.js` — Installable PWA manifest and offline-capable service worker
+- `favicon.svg` / `favicon.png` / `favicon.ico` / `icon-*.png` — 45° Violet & Pink tile icons on a Teal background (including 192×192, 512×512, and maskable PWA icons)
 
 ## Running Locally
 
